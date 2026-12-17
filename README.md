@@ -4,6 +4,15 @@ Un agent IA qui lit tes fichiers (CSV, Excel), **écrit et exécute lui-même le
 **dessine les courbes et diagrammes**, regarde ses propres graphiques pour vérifier, puis rédige un rapport
 avec recommandations.
 
+### 🚀 Essayer en ligne
+
+**👉 [analyste-ia-berkaoui.streamlit.app](https://analyste-ia-berkaoui.streamlit.app)**
+
+- **Sans clé API** : clique sur une carte pour voir une démo complète (analyse commerciale, rentabilité,
+  contrôle comptable, diagnostic global), exécutée en direct sur des données d'exemple.
+- **Avec une clé Gemini gratuite** ([aistudio.google.com/apikey](https://aistudio.google.com/apikey)) : pose tes
+  propres questions et analyse tes fichiers. Utilise une clé gratuite, jamais une clé liée à un moyen de paiement.
+
 ## Ce qu'il sait faire
 
 | Axe | Exemples d'analyses |
@@ -53,6 +62,7 @@ Question ──► Claude (le cerveau) ──► écrit du code Python ──►
 | `agent.py` | La boucle d'agent et le **prompt système** qui définit l'expertise et la méthode |
 | `executeur.py` | Exécute le code de l'agent, capture la sortie et les graphiques |
 | `outils_finance.py` | Fonctions métier prêtes à l'emploi (ratios, Pareto, RFM, cascade, contrôles comptables…) |
+| `demo.py` | Mode démo : analyses rejouées sans clé API |
 | `generer_exemples.py` | Crée les données d'exemple |
 
 ## Personnaliser

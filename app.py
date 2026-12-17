@@ -55,18 +55,19 @@ html, body, [class*="css"], .stMarkdown, button, input, textarea { font-family: 
 </style>
 """, unsafe_allow_html=True)
 
-SUGGESTIONS = [
+SUGGESTIONS = [  # (icône, titre, question, scénario de démo)
     ("📈", "Analyse commerciale",
      "Fais une analyse commerciale complète : évolution du CA, saisonnalité, meilleurs produits, "
-     "régions et clients (Pareto), et segmentation RFM des clients."),
+     "régions et clients (Pareto), et segmentation RFM des clients.", "commercial"),
     ("💰", "Rentabilité et marges",
      "Analyse la rentabilité : marges brute et nette par mois, pont du CA au résultat net en cascade, "
-     "seuil de rentabilité et principaux ratios financiers."),
+     "seuil de rentabilité et principaux ratios financiers.", "rentabilite"),
     ("📒", "Contrôle comptable",
-     "Contrôle la comptabilité : équilibre débit/crédit, balance par classe, anomalies et écritures suspectes."),
+     "Contrôle la comptabilité : équilibre débit/crédit, balance par classe, anomalies et écritures suspectes.",
+     "comptable"),
     ("🧭", "Diagnostic global",
      "Donne-moi un diagnostic global de l'entreprise (commercial, financier, comptable) avec un tableau de bord "
-     "graphique et 5 recommandations prioritaires."),
+     "graphique et 5 recommandations prioritaires.", "diagnostic"),
 ]
 CONFIG_GRAPHIQUE = {"displaylogo": False, "locale": "fr",
                     "toImageButtonOptions": {"format": "png", "scale": 2, "filename": "graphique_analyste_ia"}}
@@ -208,8 +209,10 @@ def ecrire_progressivement(texte):
 # ------------------------------------------------------------------ Conversation
 question = st.chat_input("Pose ta question sur tes données…" if cle else "Ajoute ta clé API dans ⚙️ Moteur IA",
                          disabled=not cle)
+demo = None
 if st.session_state.get("question_attente"):
     question = st.session_state.pop("question_attente")
+    demo = st.session_state.pop("demo_attente", None)
 
 if not historique and not question:
     pastilles = "".join(f'<span class="pastille">📄 {html.escape(n)} · {len(d):,} lignes</span>'.replace(",", " ")
@@ -223,12 +226,15 @@ if not historique and not question:
     <div class="pastilles">{pastilles}</div>
     """, unsafe_allow_html=True)
     if not cle:
-        st.info("👈 Commence par coller ta clé API dans **⚙️ Moteur IA** (barre latérale).")
+        st.info("🎬 **Pas de clé API ? Clique sur une carte pour voir une démo complète**, exécutée en direct sur "
+                "les données d'exemple. Pour poser tes propres questions, ajoute une clé gratuite dans "
+                "**⚙️ Moteur IA** (barre latérale).")
     cols = st.columns(2)
-    for k, (icone, titre, q) in enumerate(SUGGESTIONS):
-        if cols[k % 2].button(f"{icone}  **{titre}**\n\n{q[:85]}…", use_container_width=True,
-                              disabled=not cle, key=f"sugg_{k}"):
+    for k, (icone, titre, q, scenario) in enumerate(SUGGESTIONS):
+        libelle = f"{icone}  **{titre}**" + ("  ·  🎬 démo" if not cle else "") + f"\n\n{q[:85]}…"
+        if cols[k % 2].button(libelle, use_container_width=True, key=f"sugg_{k}"):
             st.session_state.question_attente = q
+            st.session_state.demo_attente = None if cle else scenario
             st.rerun()
     st.markdown('<div class="pied">Les réponses peuvent contenir des erreurs : vérifie les chiffres importants.</div>',
                 unsafe_allow_html=True)
@@ -253,7 +259,12 @@ if question:
                 etapes[-1].update(sortie=e["sortie"], erreur=e["erreur"])
 
         try:
-            res = st.session_state.agent.demander(question, rappel)
+            if demo:
+                from demo import AgentDemo
+                agent_demo = AgentDemo({n: d.copy() for n, d in charger_exemples().items()})
+                res = agent_demo.demander(demo, rappel)
+            else:
+                res = st.session_state.agent.demander(question, rappel)
             statut.update(label=f"Analyse terminée · {len(etapes)} étape(s)", state="complete")
         except Exception as ex:
             statut.update(label="Erreur", state="error")
@@ -265,6 +276,16 @@ if question:
 
     historique.append({"role": "assistant", "texte": res["texte"], "images": res.get("images", []),
                        "figures": res.get("figures", []), "etapes": etapes})
+
+# Sans clé : proposer les autres démos sous la conversation
+if not cle and historique:
+    st.caption("🎬 Voir une autre démo :")
+    cols = st.columns(len(SUGGESTIONS))
+    for k, (icone, titre, q, scenario) in enumerate(SUGGESTIONS):
+        if cols[k].button(f"{icone} {titre}", use_container_width=True, key=f"autre_demo_{k}"):
+            st.session_state.question_attente = q
+            st.session_state.demo_attente = scenario
+            st.rerun()
 
 
 # ------------------------------------------------------------------ Export du rapport
