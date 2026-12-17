@@ -1,0 +1,8 @@
+anthropic>=0.40
+streamlit>=1.38
+pandas>=2.0
+numpy>=1.26
+matplotlib>=3.8
+openpyxl>=3.1
+google-genai>=1.0
+plotly>=5.20
