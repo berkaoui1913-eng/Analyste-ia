@@ -88,15 +88,21 @@ def _evolution(df, date, valeur, titre, libelle, agg="sum"):
     return fig, (s, unite)
 
 
-def _delta(serie_unite, date_max):
+def _delta(serie_unite, dates):
     """Variation de la dernière période complète par rapport à la précédente."""
     if not serie_unite:
         return None, None, None
     s, unite = serie_unite
     v = s["valeur"].to_numpy()
-    debut = s.iloc[-1, 0]
-    fin = {"mois": debut + pd.offsets.MonthEnd(0), "trimestre": debut + pd.offsets.QuarterEnd(0)}.get(unite, date_max)
-    i = -1 if date_max >= fin - pd.Timedelta(days=2) else -2   # dernière période incomplète : on prend la précédente
+    date_max = dates.max()
+    if unite == "mois":
+        from prevision import mois_incomplets
+        incomplet = mois_incomplets(dates)[1]
+    else:
+        debut = s.iloc[-1, 0]
+        fin = {"trimestre": debut + pd.offsets.QuarterEnd(0)}.get(unite, date_max)
+        incomplet = date_max < fin - pd.Timedelta(days=2)
+    i = -2 if incomplet else -1   # dernière période incomplète : on prend la précédente
     if len(v) < abs(i) + 1 or v[i - 1] == 0:
         return None, None, None
     return (v[i] - v[i - 1]) / abs(v[i - 1]) * 100, unite, v[i]
@@ -236,7 +242,7 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
             fig, evo = _evolution(df, date, montant, f"Évolution de : {lib_montant.lower()}", lib_montant)
             if fig:
                 figures.append(fig)
-                var, unite, valeur = _delta(evo, df[date].max())
+                var, unite, valeur = _delta(evo, df[date])
                 if var is not None:
                     kpi(f"Dernier {unite} complet", fmt(valeur),
                         delta=f"{var:+.1f} %".replace(".", ","), aide=f"par rapport au {unite} précédent")
@@ -345,3 +351,19 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
         a, b = profil["periode"]
         titre += f" · du {a:%d/%m/%Y} au {b:%d/%m/%Y}"
     return {"titre": titre, "kpis": kpis[:8], "figures": figures[:6], "alertes": alertes}
+
+
+# --------------------------------------------------------------------------- Prévisions
+def cible_prevision(df: pd.DataFrame, profil: dict):
+    """Quelle série prévoir pour ce fichier ? Renvoie (df, colonne date, colonne valeur, libellé, trésorerie?) ou None."""
+    dom, date, montant, roles = profil["domaine"], profil["date"], profil["montant"], profil["roles"]
+    if not date or dom in ("comptabilite", "rh", "stock"):
+        return None
+    mesures = [c for c, r in roles.items() if r in ("montant", "mesure") and c != "montant_calcule"]
+    if dom == "charges" and len(mesures) >= 3:
+        return df.assign(_total=df[mesures].sum(axis=1)), date, "_total", "Total des charges", False
+    if not montant:
+        return df, date, None, "Nombre de lignes", False
+    libelles = {"ventes": "Chiffre d'affaires", "achats": "Montant des achats", "tresorerie": "Flux net mensuel",
+                "charges": "Total des charges"}
+    return df, date, montant, libelles.get(dom, beau(montant)), dom == "tresorerie"

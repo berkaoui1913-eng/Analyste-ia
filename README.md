@@ -11,6 +11,14 @@ Dépose un fichier CSV ou Excel, **sans clé API** : l'application reconnaît se
 « 1 250,500 DT », dates « 31/12/2025 », colonnes vides) et affiche les indicateurs clés, les graphiques
 et les alertes adaptés : rupture de stock, comptabilité déséquilibrée, dépendance à un client, doublons…
 
+### 🔮 Prévisions
+
+Dès qu'un fichier contient au moins 6 mois d'historique, le tableau de bord prévoit les 3 à 12 prochains mois
+(chiffre d'affaires, achats, charges, trésorerie) avec une **zone probable à 80 %** et une **fiabilité mesurée** :
+on prévoit les 3 derniers mois connus sans les regarder, puis on compare avec la réalité. Méthode choisie
+automatiquement : Holt amorti, ou Holt-Winters saisonnier dès 24 mois d'historique. Pour la trésorerie,
+l'application projette aussi le solde et alerte s'il risque de devenir négatif.
+
 ### 🚀 Essayer en ligne
 
 **👉 [analyste-ia-berkaoui.streamlit.app](https://analyste-ia-berkaoui.streamlit.app)**
@@ -71,6 +79,7 @@ Question ──► Claude (le cerveau) ──► écrit du code Python ──►
 | `outils_finance.py` | Fonctions métier prêtes à l'emploi (ratios, Pareto, RFM, cascade, contrôles comptables…) |
 | `profilage.py` | Reconnaît et nettoie automatiquement n'importe quel fichier |
 | `tableau_bord.py` | Construit le tableau de bord adapté au type de données |
+| `prevision.py` | Prévisions mensuelles avec zone d'incertitude et test de fiabilité |
 | `demo.py` | Mode démo : analyses rejouées sans clé API |
 | `generer_exemples.py` | Crée les données d'exemple |
 

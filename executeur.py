@@ -64,6 +64,9 @@ class ExecuteurPython:
         for nom in dir(outils_finance):
             if not nom.startswith("_"):
                 self.espace[nom] = getattr(outils_finance, nom)
+        import prevision
+        self.espace["prevoir"] = prevision.prevoir
+        self.espace["figure_prevision"] = prevision.figure_prevision
         self.espace["donnees"] = dict(dataframes or {})
         for nom, df in (dataframes or {}).items():
             self.espace[nom] = df

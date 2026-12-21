@@ -257,12 +257,16 @@ def _role(nom: str, serie: pd.Series) -> str:
 
 
 def _domaine(colonnes: list, nom_fichier: str):
-    texte = colonnes + [normaliser(nom_fichier)]
+    fichier = normaliser(nom_fichier.rsplit(".", 1)[0])
     scores = {}
     for d, (_, mots) in DOMAINES.items():
-        scores[d] = sum(1 for c in texte for m in mots if _correspond(c, [m]))
-    if {"debit", "credit"} <= {r for c in colonnes for r in ("debit", "credit") if _correspond(c, [r])}:
+        scores[d] = sum(1 for c in colonnes for m in mots if _correspond(c, [m]))
+        scores[d] += 2 * sum(1 for m in mots if _correspond(fichier, [m]))   # le nom du fichier compte double
+    debit_credit = {r for c in colonnes for r in ("debit", "credit") if _correspond(c, [r])}
+    if {"debit", "credit"} <= debit_credit:
         scores["comptabilite"] += 5
+    elif not any(_correspond(c, ["compte", "account", "journal", "ecriture"]) for c in colonnes):
+        scores["comptabilite"] = 0   # un simple « libellé » ne fait pas une comptabilité
     meilleur = max(scores, key=scores.get)
     total = sum(scores.values())
     if scores[meilleur] == 0:
@@ -315,6 +319,11 @@ def profiler(df_brut: pd.DataFrame, nom_fichier: str = ""):
     df, actions = nettoyer(df_brut)
     roles = {c: _role(c, df[c]) for c in df.columns}
     domaine, confiance = _domaine(list(df.columns), nom_fichier)
+    if domaine == "generique":
+        signes = [c for c, r in roles.items() if r in ("montant", "mesure") and (df[c] < 0).mean() > 0.2
+                  and (df[c] > 0).mean() > 0.2]
+        if signes and any(r == "date" for r in roles.values()):
+            domaine, confiance = "tresorerie", 0.5   # entrées et sorties d'argent datées
 
     date = _choisir(roles, df, "date", ["date", "jour", "mois"])
     cout = _choisir(roles, df, "cout")

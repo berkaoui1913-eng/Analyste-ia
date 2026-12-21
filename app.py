@@ -270,6 +270,8 @@ def afficher_tableau_bord():
                 with cols[j]:
                     st.plotly_chart(fig, use_container_width=True, config=CONFIG_GRAPHIQUE, key=f"tb_{choix}_{i + j}")
 
+    afficher_previsions(df, p, choix)
+
     with st.expander("🔎 Ce que j'ai compris de ton fichier"):
         st.markdown(f"**Type de données détecté :** {p['domaine_libelle']} · "
                     f"**qualité des données :** {p['qualite']['score']}/100")
@@ -285,6 +287,63 @@ def afficher_tableau_bord():
         st.dataframe(df.head(200), use_container_width=True, height=300)
 
     st.button("💬 Poser une question sur ce fichier à l'assistant IA", on_click=aller_assistant, type="primary")
+
+
+def afficher_previsions(df, p, choix):
+    from prevision import prevoir, figure_prevision, libelle_mois
+    from tableau_bord import cible_prevision, fmt, pct
+    cible = cible_prevision(df, p)
+    if not cible:
+        return
+    d, date, valeur, libelle, tresorerie = cible
+    st.markdown("#### 🔮 Prévisions")
+    horizon = st.slider("Horizon de prévision", 3, 12, 6, format="%d mois", key=f"horizon_{choix}")
+    solde = float(d[valeur].sum()) if tresorerie else None
+    res = prevoir(d, date, valeur, horizon, cumul_depuis=solde)
+    if not res["ok"]:
+        st.info(res["message"], icon="ℹ️")
+        return
+    prev = res["prevision"]
+    periode = f"{libelle_mois(prev['periode'].iloc[0])} → {libelle_mois(prev['periode'].iloc[-1])}"
+    c1, c2, c3 = st.columns(3)
+    delta = None
+    if res["total_an_passe"]:
+        delta = f"{(res['total_prevu'] / res['total_an_passe'] - 1) * 100:+.1f} % vs l'an dernier".replace(".", ",")
+    c1.metric(f"{libelle} prévu ({horizon} mois)", fmt(res["total_prevu"]), delta=delta, help=periode)
+    if res["tendance_mensuelle"] is not None:
+        c2.metric("Tendance par mois", f"{res['tendance_mensuelle']:+.1f} %".replace(".", ","),
+                  help="Évolution moyenne prévue d'un mois à l'autre")
+    else:
+        signe = "+" if res["tendance_montant"] >= 0 else ""
+        c2.metric("Tendance par mois", signe + fmt(res["tendance_montant"]),
+                  help="Évolution moyenne prévue d'un mois à l'autre, en montant")
+    aide_fiab = "Écart moyen constaté quand on prévoit les 3 derniers mois connus sans les regarder"
+    if res["erreur_test"] is not None:
+        c3.metric("Fiabilité (écart moyen)", f"± {pct(res['erreur_test'])}", help=aide_fiab)
+    elif res["erreur_test_montant"] is not None:
+        c3.metric("Fiabilité (écart moyen / mois)", f"± {fmt(res['erreur_test_montant'])}", help=aide_fiab)
+    else:
+        c3.metric("Historique utilisé", f"{res['mois_historique']} mois")
+    st.plotly_chart(figure_prevision(res, f"Prévision : {libelle.lower()} sur {horizon} mois", libelle),
+                    use_container_width=True, config=CONFIG_GRAPHIQUE, key=f"prev_{choix}")
+    if tresorerie and "cumul" in res:
+        cum = res["cumul"]
+        st.plotly_chart(figure_prevision(res, "Solde cumulé projeté (depuis le début du fichier)", "Solde",
+                                         cle="cumul"), use_container_width=True, config=CONFIG_GRAPHIQUE,
+                        key=f"prev_cumul_{choix}")
+        if (cum["valeur"] < 0).any():
+            mois_neg = libelle_mois(cum.loc[cum["valeur"] < 0, "periode"].iloc[0])
+            st.error(f"Le solde projeté devient négatif à partir de {mois_neg} : anticiper le financement.", icon="🚨")
+        elif (cum["bas"] < 0).any():
+            st.warning("Dans le scénario bas, le solde projeté passe sous zéro : surveiller la trésorerie.", icon="⚠️")
+    st.caption(f"Méthode : {res['methode']}. Zone colorée : 8 chances sur 10 "
+               f"que la valeur réelle s'y trouve. {res['message']}")
+    with st.expander("📋 Détail de la prévision"):
+        tableau = prev.assign(Mois=prev["periode"].map(libelle_mois))[["Mois", "valeur", "bas", "haut"]]
+        tableau.columns = ["Mois", "Prévision", "Fourchette basse", "Fourchette haute"]
+        st.dataframe(tableau.round(0), use_container_width=True, hide_index=True)
+        st.download_button("📥 Télécharger la prévision (CSV)", tableau.to_csv(index=False, sep=";", decimal=","),
+                           f"prevision_{choix}.csv", key=f"dl_prev_{choix}")
 
 
 vue = st.radio("Vue", ["📊 Tableau de bord", "💬 Assistant IA"], horizontal=True,
