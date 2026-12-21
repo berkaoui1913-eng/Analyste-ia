@@ -143,6 +143,12 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
     roles, dims = profil["roles"], list(profil["dimensions"])
     kpis, figures, alertes = [], [], []
     n = len(df)
+    df_complet = df
+    if dom == "rh":
+        from analyses_metier import actifs_rh
+        actif, sortie = actifs_rh(df, profil)
+        if sortie:
+            df = df[actif]   # les indicateurs RH portent sur les salariés encore présents
 
     def kpi(label, valeur, delta=None, aide=None):
         kpis.append({"label": label, "valeur": valeur, "delta": delta, "aide": aide})
@@ -262,23 +268,11 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
             alertes.append(("attention", f"{int((df[montant] < 0).sum())} ligne(s) avec un montant négatif (avoirs ou retours ?)."))
     if dom == "rh":
         emp = next((c for c, r in roles.items() if r in ("identifiant", "employe")), None)
-        kpi("Effectif", fmt(df[emp].nunique() if emp else n))
+        kpi("Effectif actif", fmt(df[emp].nunique() if emp else len(df)))
         sexe = next((c for c in df.columns if c in ("sexe", "genre", "gender", "sex")), None)
         if sexe:
             f = df[sexe].astype(str).str.upper().str[0].isin(["F", "W"]).mean() * 100
             kpi("Part des femmes", pct(f))
-        absence = next((c for c in df.columns if "absence" in c and pd.api.types.is_numeric_dtype(df[c])), None)
-        if absence:
-            kpi("Jours d'absence", fmt(df[absence].sum()), aide=f"{df[absence].mean():.1f} par personne".replace(".", ","))
-        if date:
-            s = df.dropna(subset=[date]).groupby(df[date].dt.year).size().reset_index()
-            s.columns = ["annee", "nombre"]
-            if len(s) >= 2:
-                fig = px.bar(s, x="annee", y="nombre", title=f"{beau(date)} : répartition par année",
-                             labels={"annee": "", "nombre": "Personnes"})
-                fig.update_traces(marker_color=PALETTE[0], hovertemplate="%{x}<br>%{y}<extra></extra>")
-                fig.update_layout(xaxis_type="category", height=360)
-                figures.append(fig)
     if dom == "stock":
         kpi("Articles", fmt(n))
         if profil.get("quantite"):
@@ -305,6 +299,17 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
                                           height=max(320, 32 * len(t) + 120))
                         figures.append(fig)
 
+    # ---------------------------------------------------------------- Analyses métier approfondies
+    from analyses_metier import ANALYSES
+    if dom in ANALYSES:
+        try:
+            extra = ANALYSES[dom](df_complet, profil)
+            kpis += extra["kpis"]
+            figures += extra["figures"]
+            alertes += extra["alertes"]
+        except Exception as ex:  # une analyse avancée ne doit jamais casser le tableau de bord
+            alertes.append(("info", f"Analyse approfondie indisponible pour ce fichier ({ex})."))
+
     # ---------------------------------------------------------------- Classements et répartitions
     agg = "mean" if dom == "generique" else "sum"
     if dom == "rh":
@@ -317,7 +322,8 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
     if dom != "comptabilite":
         petites = sorted([c for c in dims if 2 <= df[c].nunique() <= 8], key=lambda c: df[c].nunique())
         camembert = petites[0] if petites and len(dims) > 1 else None
-        for dim in [c for c in dims if c != camembert][:2]:
+        candidats = [c for c in dims if c != camembert and not (dom == "achats" and roles[c] == "fournisseur")]
+        for dim in candidats[:2]:
             fig, part = _top(df, dim, valeur_top, titre_valeur, agg=agg)
             if fig:
                 figures.append(fig)
@@ -350,7 +356,7 @@ def construire_tableau_bord(df: pd.DataFrame, profil: dict) -> dict:
     if profil.get("periode"):
         a, b = profil["periode"]
         titre += f" · du {a:%d/%m/%Y} au {b:%d/%m/%Y}"
-    return {"titre": titre, "kpis": kpis[:8], "figures": figures[:6], "alertes": alertes}
+    return {"titre": titre, "kpis": kpis[:12], "figures": figures[:8], "alertes": alertes}
 
 
 # --------------------------------------------------------------------------- Prévisions

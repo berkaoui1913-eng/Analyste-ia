@@ -267,6 +267,18 @@ def _recommandations(tb, res, profil):
                          "(produits, clients, saisonnalité) et préparer un plan d'action.")
         elif tm is not None and tm > 2 and profil["domaine"] == "ventes":
             recos.append("La tendance prévue est à la hausse : anticiper les stocks, les équipes et la trésorerie nécessaires.")
+    if "retraite" in textes:
+        recos.append("Préparer un plan de succession pour les salariés proches de la retraite (transmission des compétences, recrutements).")
+    if "turnover" in textes:
+        recos.append("Analyser les causes des départs (entretiens de sortie, salaires, conditions de travail) pour réduire le turnover.")
+    if "absentéisme" in textes:
+        recos.append("Suivre l'absentéisme par service et identifier ses causes (charge de travail, conditions, santé).")
+    if "équité des rémunérations" in textes:
+        recos.append("Réaliser un audit des rémunérations femmes/hommes à poste égal et corriger les écarts injustifiés.")
+    if "souvent en retard" in textes or "livraisons arrivent en retard" in textes:
+        recos.append("Mettre sous surveillance les fournisseurs en retard : pénalités contractuelles, stock de sécurité ou fournisseur de secours.")
+    if "déficitaires" in textes:
+        recos.append("Trésorerie en baisse depuis 3 mois : accélérer les encaissements clients et reporter les dépenses non urgentes.")
     if profil["qualite"]["score"] < 80:
         recos.append("Améliorer la qualité des données à la source (valeurs manquantes, doublons) pour fiabiliser les analyses.")
     if not recos:

@@ -25,6 +25,13 @@ Un clic dans le tableau de bord génère un rapport prêt à envoyer à un dirig
 indicateurs clés, points clés, alertes, graphiques, prévisions, recommandations automatiques, et en option
 la dernière analyse de l'assistant IA. Une annexe détaille la qualité et la structure des données.
 
+### 🧑‍💼 Analyses métier approfondies
+
+- **RH** : effectif actif, pyramide des âges, ancienneté, turnover, taux d'absentéisme, masse salariale par service,
+  écart salarial femmes/hommes à poste égal.
+- **Achats** : délai moyen de livraison, taux de retard par fournisseur, concentration des achats (règle des 80/20).
+- **Trésorerie** : encaissements et décaissements mensuels, mois en déficit, principaux postes de dépenses.
+
 ### 🚀 Essayer en ligne
 
 **👉 [analyste-ia-berkaoui.streamlit.app](https://analyste-ia-berkaoui.streamlit.app)**
@@ -86,6 +93,7 @@ Question ──► Claude (le cerveau) ──► écrit du code Python ──►
 | `profilage.py` | Reconnaît et nettoie automatiquement n'importe quel fichier |
 | `tableau_bord.py` | Construit le tableau de bord adapté au type de données |
 | `prevision.py` | Prévisions mensuelles avec zone d'incertitude et test de fiabilité |
+| `analyses_metier.py` | Analyses approfondies RH, achats et trésorerie |
 | `rapport_pdf.py` | Rapport PDF professionnel (reportlab + graphiques matplotlib) |
 | `demo.py` | Mode démo : analyses rejouées sans clé API |
 | `generer_exemples.py` | Crée les données d'exemple |

@@ -286,8 +286,12 @@ def _choisir(roles: dict, df: pd.DataFrame, role: str, preferes: list = ()):
 
 
 # --------------------------------------------------------------------------- Qualité
+VIDES_NORMAUX = ["sortie", "depart", "fin", "remarque", "commentaire", "observation", "note", "complement",
+                 "avoir", "remise", "date_fin", "resiliation"]   # colonnes souvent vides par nature
+
+
 def _qualite(df: pd.DataFrame, roles: dict) -> dict:
-    manquants = (df.isna().mean() * 100).round(1)
+    manquants = (df[[c for c in df.columns if not _correspond(c, VIDES_NORMAUX)]].isna().mean() * 100).round(1)
     manquants = manquants[manquants > 0].sort_values(ascending=False)
     try:
         doublons = int(df.duplicated().sum())
@@ -325,7 +329,13 @@ def profiler(df_brut: pd.DataFrame, nom_fichier: str = ""):
         if signes and any(r == "date" for r in roles.values()):
             domaine, confiance = "tresorerie", 0.5   # entrées et sorties d'argent datées
 
-    date = _choisir(roles, df, "date", ["date", "jour", "mois"])
+    dates = [c for c, r in roles.items() if r == "date"]
+    secondaires = ["naissance", "sortie", "fin", "prevue", "echeance", "reception", "livraison", "expiration",
+                   "peremption", "birth"]
+    principales = [c for c in dates if not _correspond(c, secondaires)] or dates
+    preferes_date = {"rh": ["embauche", "entree", "hire"], "achats": ["commande", "achat", "facture"]}.get(
+        domaine, []) + ["date", "jour", "mois", "operation"]
+    date = next((c for p in preferes_date for c in principales if _correspond(c, [p])), principales[0] if principales else None)
     cout = _choisir(roles, df, "cout")
     quantite = _choisir(roles, df, "quantite")
     preferes = {"ventes": ["chiffre_affaires", "ca", "montant", "total", "ttc", "ht", "vente", "revenue"],
