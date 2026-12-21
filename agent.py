@@ -87,9 +87,15 @@ def decrire_donnees(dataframes: dict) -> str:
         return "Aucun fichier chargé pour l'instant."
     blocs = []
     for nom, df in dataframes.items():
+        profil = df.attrs.get("profil")
+        if profil:  # fichier déjà nettoyé et décrit par profilage.py
+            from profilage import resumer_profil
+            blocs.append(resumer_profil(nom, profil))
+            continue
         colonnes = ", ".join(f"{c} ({t})" for c, t in df.dtypes.astype(str).items())
         blocs.append(f"- `{nom}` : {len(df)} lignes. Colonnes : {colonnes}")
-    return "Fichiers disponibles :\n" + "\n".join(blocs)
+    return ("Fichiers disponibles (déjà nettoyés : noms de colonnes en minuscules sans accents, "
+            "dates et nombres convertis) :\n" + "\n".join(blocs))
 
 
 class AgentAnalyste:

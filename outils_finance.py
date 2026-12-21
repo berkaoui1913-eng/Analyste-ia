@@ -27,7 +27,7 @@ if PLOTLY_OK:
         xaxis=dict(showgrid=False, linecolor="#D0D0D0"),
         yaxis=dict(gridcolor="#ECECEC", zeroline=False, separatethousands=True),
         hoverlabel=dict(bgcolor="white", font_size=13),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
+        legend=dict(orientation="v", x=1.01, xanchor="left", y=1, yanchor="top", title_font_size=12),
         separators=", ",
         margin=dict(l=10, r=10, t=60, b=10),
     ))

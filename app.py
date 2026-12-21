@@ -80,24 +80,39 @@ def nom_variable(nom_fichier: str) -> str:
     return ("df_" + base) if not base or base[0].isdigit() else base
 
 
-def lire_fichiers(fichiers) -> dict:
-    dfs = {}
-    for f in fichiers:
-        if f.name.lower().endswith((".xlsx", ".xls")):
-            for feuille, df in pd.read_excel(f, sheet_name=None).items():
-                dfs[nom_variable(f"{f.name}_{feuille}")] = df
-        else:
-            contenu = f.getvalue()
-            sep = ";" if contenu[:2000].count(b";") > contenu[:2000].count(b",") else ","
-            dfs[nom_variable(f.name)] = pd.read_csv(io.BytesIO(contenu), sep=sep)
-    return dfs
+@st.cache_data(show_spinner="Lecture et analyse du fichier…")
+def preparer_fichier(nom: str, contenu: bytes) -> dict:
+    """Lit, nettoie et profile un fichier : {table: (DataFrame propre, profil)}."""
+    from profilage import lire_fichier, profiler
+    return {table: profiler(brut, nom) for table, brut in lire_fichier(nom, contenu).items()}
+
+
+def assembler(preparations) -> tuple:
+    tables, profils = {}, {}
+    for prep in preparations:
+        for t, (df, p) in prep.items():
+            df = df.copy()
+            df.attrs["profil"] = p          # l'agent s'en sert pour comprendre le fichier
+            tables[t], profils[t] = df, p
+    return tables, profils
+
+
+def lire_fichiers(fichiers) -> tuple:
+    return assembler(preparer_fichier(f.name, f.getvalue()) for f in fichiers)
 
 
 @st.cache_data
 def charger_exemples() -> dict:
+    """Données d'exemple brutes (utilisées telles quelles par le mode démo)."""
     dossier = os.path.join(os.path.dirname(__file__), "donnees_exemple")
     return {nom_variable(f): pd.read_csv(os.path.join(dossier, f))
             for f in sorted(os.listdir(dossier)) if f.endswith(".csv")}
+
+
+def exemples_profiles() -> tuple:
+    dossier = os.path.join(os.path.dirname(__file__), "donnees_exemple")
+    return assembler(preparer_fichier(f, open(os.path.join(dossier, f), "rb").read())
+                     for f in sorted(os.listdir(dossier)) if f.endswith(".csv"))
 
 
 # ------------------------------------------------------------------ Barre latérale
@@ -120,15 +135,15 @@ with st.sidebar:
     st.session_state.cle_ok = bool(cle)
 
     st.markdown("#### 📁 Données")
-    fichiers = st.file_uploader("Dépose tes fichiers CSV ou Excel", type=["csv", "xlsx", "xls"],
+    fichiers = st.file_uploader("Dépose tes fichiers CSV ou Excel", type=["csv", "xlsx", "xlsm", "xls"],
                                 accept_multiple_files=True, label_visibility="collapsed")
     exemples = st.toggle("Utiliser les données d'exemple", value=not fichiers)
 
-dataframes = lire_fichiers(fichiers) if fichiers else (charger_exemples() if exemples else {})
+dataframes, profils = lire_fichiers(fichiers) if fichiers else (exemples_profiles() if exemples else ({}, {}))
 
 with st.sidebar:
     for nom, df in dataframes.items():
-        with st.expander(f"`{nom}` · {len(df):,} lignes".replace(",", " ")):
+        with st.expander(f"`{nom}` · {profils[nom]['domaine_libelle']} · {len(df):,} lignes".replace(",", " ")):
             st.dataframe(df.head(50), use_container_width=True, height=220)
     st.divider()
     if st.button("✨ Nouvelle conversation", use_container_width=True):
@@ -204,6 +219,79 @@ def ecrire_progressivement(texte):
     for morceau in re.split(r"(\s+)", texte):
         yield morceau
         time.sleep(0.008)
+
+
+# ------------------------------------------------------------------ Tableau de bord automatique
+NOMS_ROLES = {"date": "Date", "montant": "Montant", "cout": "Coût", "quantite": "Quantité", "client": "Client",
+              "produit": "Produit", "lieu": "Lieu", "categorie": "Catégorie", "fournisseur": "Fournisseur",
+              "employe": "Employé", "compte": "Compte comptable", "debit": "Débit", "credit": "Crédit",
+              "identifiant": "Identifiant", "texte": "Texte libre", "mesure": "Mesure", "indicateur": "Indicateur",
+              "seuil": "Seuil", "annee": "Année"}
+
+
+def aller_assistant():
+    st.session_state.vue = "💬 Assistant IA"
+
+
+def afficher_tableau_bord():
+    from tableau_bord import construire_tableau_bord
+    if not dataframes:
+        st.info("👈 Dépose un fichier CSV ou Excel dans la barre latérale : le tableau de bord se crée tout seul.")
+        return
+    noms = list(dataframes)
+    choix = noms[0] if len(noms) == 1 else st.selectbox(
+        "Fichier à afficher", noms, format_func=lambda n: f"{n} · {profils[n]['domaine_libelle']}")
+    df, p = dataframes[choix], profils[choix]
+    try:
+        tb = construire_tableau_bord(df, p)
+    except Exception as ex:
+        st.error(f"Le tableau de bord n'a pas pu être construit pour ce fichier : {ex}")
+        return
+
+    st.markdown(f"### {tb['titre']}")
+    st.caption(f"{p['lignes']:,} lignes · {p['colonnes']} colonnes · fichier reconnu automatiquement, "
+               "sans IA ni clé API".replace(",", " "))
+
+    for i in range(0, len(tb["kpis"]), 4):
+        cols = st.columns(4)
+        for c, k in zip(cols, tb["kpis"][i:i + 4]):
+            c.metric(k["label"], k["valeur"], delta=k["delta"], help=k["aide"])
+
+    for niveau, texte in tb["alertes"]:
+        {"erreur": st.error, "attention": st.warning}.get(niveau, st.info)(
+            texte, icon={"erreur": "🚨", "attention": "⚠️"}.get(niveau, "ℹ️"))
+
+    figs = tb["figures"]
+    if figs:
+        st.plotly_chart(figs[0], use_container_width=True, config=CONFIG_GRAPHIQUE, key=f"tb_{choix}_0")
+        for i in range(1, len(figs), 2):
+            cols = st.columns(2)
+            for j, fig in enumerate(figs[i:i + 2]):
+                with cols[j]:
+                    st.plotly_chart(fig, use_container_width=True, config=CONFIG_GRAPHIQUE, key=f"tb_{choix}_{i + j}")
+
+    with st.expander("🔎 Ce que j'ai compris de ton fichier"):
+        st.markdown(f"**Type de données détecté :** {p['domaine_libelle']} · "
+                    f"**qualité des données :** {p['qualite']['score']}/100")
+        if p["actions"]:
+            st.markdown("**Nettoyage effectué :** " + " ; ".join(p["actions"]) + ".")
+        st.dataframe(pd.DataFrame({
+            "Colonne": list(p["roles"]),
+            "Rôle détecté": [NOMS_ROLES.get(r, r) for r in p["roles"].values()],
+            "Valeurs manquantes": [f"{p['qualite']['manquants'].get(c, 0):.1f} %".replace(".", ",") for c in p["roles"]],
+            "Exemple": [str(df[c].dropna().iloc[0]) if df[c].notna().any() else "" for c in p["roles"]],
+        }), use_container_width=True, hide_index=True)
+    with st.expander("📋 Aperçu des données nettoyées"):
+        st.dataframe(df.head(200), use_container_width=True, height=300)
+
+    st.button("💬 Poser une question sur ce fichier à l'assistant IA", on_click=aller_assistant, type="primary")
+
+
+vue = st.radio("Vue", ["📊 Tableau de bord", "💬 Assistant IA"], horizontal=True,
+               label_visibility="collapsed", key="vue")
+if vue.startswith("📊"):
+    afficher_tableau_bord()
+    st.stop()
 
 
 # ------------------------------------------------------------------ Conversation

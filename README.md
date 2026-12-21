@@ -4,6 +4,13 @@ Un agent IA qui lit tes fichiers (CSV, Excel), **écrit et exécute lui-même le
 **dessine les courbes et diagrammes**, regarde ses propres graphiques pour vérifier, puis rédige un rapport
 avec recommandations.
 
+### ✨ Nouveau : tableau de bord automatique pour n'importe quel fichier
+
+Dépose un fichier CSV ou Excel, **sans clé API** : l'application reconnaît seule le type de données
+(ventes, comptabilité, RH, stock, achats, charges, trésorerie), nettoie le fichier (ligne de titre, nombres
+« 1 250,500 DT », dates « 31/12/2025 », colonnes vides) et affiche les indicateurs clés, les graphiques
+et les alertes adaptés : rupture de stock, comptabilité déséquilibrée, dépendance à un client, doublons…
+
 ### 🚀 Essayer en ligne
 
 **👉 [analyste-ia-berkaoui.streamlit.app](https://analyste-ia-berkaoui.streamlit.app)**
@@ -62,6 +69,8 @@ Question ──► Claude (le cerveau) ──► écrit du code Python ──►
 | `agent.py` | La boucle d'agent et le **prompt système** qui définit l'expertise et la méthode |
 | `executeur.py` | Exécute le code de l'agent, capture la sortie et les graphiques |
 | `outils_finance.py` | Fonctions métier prêtes à l'emploi (ratios, Pareto, RFM, cascade, contrôles comptables…) |
+| `profilage.py` | Reconnaît et nettoie automatiquement n'importe quel fichier |
+| `tableau_bord.py` | Construit le tableau de bord adapté au type de données |
 | `demo.py` | Mode démo : analyses rejouées sans clé API |
 | `generer_exemples.py` | Crée les données d'exemple |
 
