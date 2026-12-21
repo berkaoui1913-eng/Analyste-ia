@@ -272,6 +272,8 @@ def afficher_tableau_bord():
 
     afficher_previsions(df, p, choix)
 
+    afficher_bloc_rapport(df, p, choix)
+
     with st.expander("🔎 Ce que j'ai compris de ton fichier"):
         st.markdown(f"**Type de données détecté :** {p['domaine_libelle']} · "
                     f"**qualité des données :** {p['qualite']['score']}/100")
@@ -287,6 +289,29 @@ def afficher_tableau_bord():
         st.dataframe(df.head(200), use_container_width=True, height=300)
 
     st.button("💬 Poser une question sur ce fichier à l'assistant IA", on_click=aller_assistant, type="primary")
+
+
+def afficher_bloc_rapport(df, p, choix):
+    st.markdown("#### 📄 Rapport PDF")
+    analyses = [m["texte"] for m in st.session_state.get("historique", []) if m["role"] == "assistant"]
+    c1, c2 = st.columns([2, 1])
+    inclure = c1.checkbox("Inclure la dernière analyse de l'assistant IA", value=bool(analyses),
+                          disabled=not analyses, key=f"inclure_ia_{choix}",
+                          help="Pose d'abord une question dans l'onglet Assistant IA pour pouvoir l'ajouter.")
+    if c2.button("Préparer le rapport", key=f"preparer_pdf_{choix}", use_container_width=True):
+        from rapport_pdf import generer_rapport
+        with st.spinner("Préparation du rapport…"):
+            try:
+                st.session_state[f"pdf_{choix}"] = generer_rapport(
+                    df, p, choix, st.session_state.get(f"horizon_{choix}", 6),
+                    analyses[-1] if inclure and analyses else None)
+            except Exception as ex:
+                st.error(f"Le rapport n'a pas pu être généré : {ex}")
+    if st.session_state.get(f"pdf_{choix}"):
+        st.download_button("📥 Télécharger le rapport PDF", st.session_state[f"pdf_{choix}"],
+                           f"rapport_{choix}_{dt.date.today():%Y-%m-%d}.pdf", mime="application/pdf",
+                           type="primary", key=f"dl_pdf_{choix}")
+    st.caption("Page de garde, indicateurs, alertes, graphiques, prévisions et recommandations, prêt à envoyer.")
 
 
 def afficher_previsions(df, p, choix):
